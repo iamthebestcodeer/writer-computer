@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-05-05
+
+- Integrate `fff-search` crate for workspace content search. Adds a `core/search.rs` module wrapping `fff-search`'s `FilePicker` and grep engine, initializes it on workspace open, and wires a search sidebar panel into the Iced app. Default mode uses fuzzy content search (`GrepMode::Fuzzy`); prefixing the query with `/` switches to literal plain-text grep. Results show file name, line number, and matched line content; selecting a result opens the file in the active tab.
+
 ## 2026-05-04
 
 - Update the app icon.
