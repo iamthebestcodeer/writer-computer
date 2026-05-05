@@ -1,9 +1,10 @@
 use crate::core::error::AppError;
 use crate::core::fs::{read_directory_impl, DirEntry};
-use crate::core::ignore::{is_gitignore_path, WorkspaceIgnore};
-use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use crate::core::ignore::WorkspaceIgnore;
+use crate::core::search::SearchEngine;
+use notify::{RecommendedWatcher, Watcher};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -61,13 +62,16 @@ pub struct Workspace {
     pub cancel_index: parking_lot::RwLock<Arc<AtomicBool>>,
     pub app_data_dir: PathBuf,
     pub sessions_file_lock: parking_lot::Mutex<()>,
+    pub search_engine: parking_lot::Mutex<SearchEngine>,
 }
 
 impl Default for Workspace {
     fn default() -> Self {
-        Self::new(directories::ProjectDirs::from("com", "writer", "Writer")
-            .map(|d| d.data_dir().to_path_buf())
-            .unwrap_or_else(|| PathBuf::from(".")))
+        Self::new(
+            directories::ProjectDirs::from("com", "writer", "Writer")
+                .map(|d| d.data_dir().to_path_buf())
+                .unwrap_or_else(|| PathBuf::from(".")),
+        )
     }
 }
 
@@ -86,6 +90,7 @@ impl Workspace {
             cancel_index: parking_lot::RwLock::new(Arc::new(AtomicBool::new(false))),
             app_data_dir,
             sessions_file_lock: parking_lot::Mutex::new(()),
+            search_engine: parking_lot::Mutex::new(SearchEngine::new()),
         }
     }
 
@@ -118,15 +123,15 @@ impl Workspace {
 
         let _ = self.save_recent_workspace(path);
 
+        {
+            let mut engine = self.search_engine.lock();
+            let _ = engine.open_workspace(&root);
+        }
+
         let root_for_bg = root.clone();
         let app_data_dir = self.app_data_dir.clone();
         std::thread::spawn(move || {
-            Self::run_bootstrap_in_background(
-                app_data_dir,
-                root_for_bg,
-                new_epoch,
-                new_cancel,
-            );
+            Self::run_bootstrap_in_background(app_data_dir, root_for_bg, new_epoch, new_cancel);
         });
 
         Ok(())
@@ -142,6 +147,7 @@ impl Workspace {
         if let Some(watcher) = old_watcher {
             std::thread::spawn(move || drop(watcher));
         }
+        self.search_engine.lock().close_workspace();
     }
 
     fn run_bootstrap_in_background(
@@ -197,8 +203,8 @@ impl Workspace {
         recents.insert(0, workspace_path.to_string());
         recents.truncate(10);
         let path = self.recent_workspaces_path();
-        let data = serde_json::to_string_pretty(&recents)
-            .map_err(|e| AppError::Io(e.to_string()))?;
+        let data =
+            serde_json::to_string_pretty(&recents).map_err(|e| AppError::Io(e.to_string()))?;
         std::fs::write(&path, data)?;
         Ok(())
     }
@@ -216,8 +222,8 @@ impl Workspace {
         let mut recents = self.load_recent_workspaces();
         recents.retain(|p| p != path);
         let file_path = self.recent_workspaces_path();
-        let data = serde_json::to_string_pretty(&recents)
-            .map_err(|e| AppError::Io(e.to_string()))?;
+        let data =
+            serde_json::to_string_pretty(&recents).map_err(|e| AppError::Io(e.to_string()))?;
         std::fs::write(&file_path, data)?;
         Ok(())
     }
@@ -243,8 +249,8 @@ impl Workspace {
             sessions.insert(key, SessionData { tabs, active_index });
         }
         let path = self.sessions_path();
-        let data = serde_json::to_string_pretty(&sessions)
-            .map_err(|e| AppError::Io(e.to_string()))?;
+        let data =
+            serde_json::to_string_pretty(&sessions).map_err(|e| AppError::Io(e.to_string()))?;
         std::fs::write(&path, data)?;
         Ok(())
     }

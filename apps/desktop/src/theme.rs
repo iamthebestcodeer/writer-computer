@@ -16,7 +16,7 @@ pub fn writer_theme() -> Theme {
 }
 
 pub fn sidebar_style(theme: &Theme) -> container::Style {
-    let palette = theme.palette();
+    let _palette = theme.palette();
     container::Style {
         background: Some(iced::Background::Color(Color::from_rgb8(0x14, 0x14, 0x14))),
         border: Border {
@@ -29,7 +29,7 @@ pub fn sidebar_style(theme: &Theme) -> container::Style {
 }
 
 pub fn tab_bar_style(theme: &Theme) -> container::Style {
-    let palette = theme.palette();
+    let _palette = theme.palette();
     container::Style {
         background: Some(iced::Background::Color(Color::from_rgb8(0x1a, 0x1a, 0x1a))),
         border: Border {
@@ -56,7 +56,7 @@ pub fn active_tab_style(theme: &Theme) -> button::Style {
 }
 
 pub fn inactive_tab_style(theme: &Theme) -> button::Style {
-    let palette = theme.palette();
+    let _palette = theme.palette();
     button::Style {
         background: Some(iced::Background::Color(Color::from_rgb8(0x1a, 0x1a, 0x1a))),
         text_color: Color::from_rgb8(0x88, 0x88, 0x88),

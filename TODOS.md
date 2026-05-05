@@ -19,7 +19,6 @@ Previously-triaged work organized by phase. Pull into `Up Next` as capacity open
 ### Content features
 
 - Heading anchor links: [`SPECs/heading-anchor-links-spec.md`](SPECs/heading-anchor-links-spec.md)
-- Fuzzy content search and grep: [`SPECs/fuzzy-search-grep-spec.md`](SPECs/fuzzy-search-grep-spec.md)
 - Tags: [`SPECs/tags-spec.md`](SPECs/tags-spec.md)
 - New tab recent files: [`SPECs/new-tab-recent-files-spec.md`](SPECs/new-tab-recent-files-spec.md)
 - Document date display: [`SPECs/document-date-display-spec.md`](SPECs/document-date-display-spec.md)
@@ -46,6 +45,7 @@ Previously-triaged work organized by phase. Pull into `Up Next` as capacity open
 
 ## Done
 
+- Fuzzy content search and grep: [`SPECs/fuzzy-search-grep-spec.md`](SPECs/fuzzy-search-grep-spec.md) — integrates the `fff-search` crate for workspace content search with fuzzy (`GrepMode::Fuzzy`) and literal (`/` prefix) grep modes, backed by `FilePicker` indexing and live filesystem watching.
 - Caret position after history navigation: [`SPECs/caret-history-navigation-spec.md`](SPECs/caret-history-navigation-spec.md)
 - Obsidian-style wikilink parsing: [`SPECs/obsidian-wikilink-parsing-spec.md`](SPECs/obsidian-wikilink-parsing-spec.md) — aliases, escaped table pipes, note fragments, and same-file fragment links now resolve like Obsidian. (`cf3d753`)
 - Sidebar toggle tab chrome shift: [`SPECs/sidebar-toggle-tab-chrome-shift-spec.md`](SPECs/sidebar-toggle-tab-chrome-shift-spec.md)

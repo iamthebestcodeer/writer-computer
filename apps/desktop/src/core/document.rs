@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-use std::path::Path;
 
 #[derive(Debug, Clone)]
 pub struct Document {
@@ -30,7 +28,10 @@ pub fn parse_document(content: &str) -> Document {
 }
 
 fn split_frontmatter(content: &str) -> (Option<String>, &str) {
-    if let Some(rest) = content.strip_prefix("---\n").or_else(|| content.strip_prefix("---\r\n")) {
+    if let Some(rest) = content
+        .strip_prefix("---\n")
+        .or_else(|| content.strip_prefix("---\r\n"))
+    {
         if let Some(end_pos) = rest.find("\n---\n").or_else(|| rest.find("\n---\r\n")) {
             let fm = &rest[..end_pos];
             let body = &rest[end_pos + "\n---\n".len()..];

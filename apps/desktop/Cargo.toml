@@ -26,6 +26,7 @@ directories = "6"
 rfd = "0.15"
 regex-lite = "0.1"
 iced_highlighter = "0.14"
+fff-search = "0.7.1-nightly.bb4f337"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.4"

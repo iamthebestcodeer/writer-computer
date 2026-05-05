@@ -1,11 +1,14 @@
 use crate::core::config::Settings;
 use crate::core::document::parse_document;
 use crate::core::error::AppError;
-use crate::core::fs::{blocking, create_file_impl, DirEntry, FileContent, WriteResult, write_file_impl, read_file_impl};
+use crate::core::fs::{
+    blocking, create_file_impl, read_file_impl, write_file_impl, DirEntry, FileContent, WriteResult,
+};
+use crate::core::search::ContentSearchResult;
 use crate::core::workspace::Workspace;
 use crate::theme;
 use iced::widget::{
-    button, column, container, row, scrollable, text, text_editor, Space,
+    button, column, container, row, scrollable, text, text_editor, text_input, Space,
 };
 use iced::{Alignment, Color, Element, Length, Task, Theme};
 use std::collections::{HashMap, HashSet};
@@ -30,6 +33,10 @@ pub enum Message {
     NewFileCreated(Result<FileContent, AppError>),
     RecentWorkspaceClicked(String),
     RemoveRecentWorkspace(String),
+    ToggleSearch,
+    SearchQueryChanged(String),
+    SearchResultsReady(Result<Vec<ContentSearchResult>, AppError>),
+    SelectSearchResult(usize),
 }
 
 struct EditorTab {
@@ -50,6 +57,10 @@ pub struct App {
     active_tab: Option<usize>,
     recent_workspaces: Vec<String>,
     show_welcome: bool,
+    search_open: bool,
+    search_query: String,
+    search_results: Vec<ContentSearchResult>,
+    search_selected: Option<usize>,
 }
 
 impl Default for App {
@@ -73,6 +84,10 @@ impl Default for App {
             active_tab: None,
             recent_workspaces,
             show_welcome: true,
+            search_open: false,
+            search_query: String::new(),
+            search_results: Vec::new(),
+            search_selected: None,
         }
     }
 }
@@ -90,12 +105,10 @@ impl App {
                         let dialog = rfd::AsyncFileDialog::new().pick_folder();
                         dialog.await.map(|h| h.path().to_string_lossy().to_string())
                     },
-                    |result| {
-                        match result {
-                            Some(path) => Message::WorkspaceOpened(Ok(path)),
-                            None => Message::WorkspaceOpened(Err(AppError::Io(
-                                "No folder selected".into(),
-                            ))),
+                    |result| match result {
+                        Some(path) => Message::WorkspaceOpened(Ok(path)),
+                        None => {
+                            Message::WorkspaceOpened(Err(AppError::Io("No folder selected".into())))
                         }
                     },
                 );
@@ -148,10 +161,7 @@ impl App {
                     self.active_tab = Some(idx);
                     return Task::none();
                 }
-                return Task::perform(
-                    blocking(move || read_file_impl(&path)),
-                    Message::FileLoaded,
-                );
+                return Task::perform(blocking(move || read_file_impl(&path)), Message::FileLoaded);
             }
             Message::FileLoaded(Ok(file)) => {
                 let doc = parse_document(&file.content);
@@ -251,7 +261,11 @@ impl App {
                 };
                 self.tabs.push(tab);
                 self.active_tab = Some(self.tabs.len() - 1);
-                if let Some(root) = self.workspace.current_root().map(|p| p.to_string_lossy().to_string()) {
+                if let Some(root) = self
+                    .workspace
+                    .current_root()
+                    .map(|p| p.to_string_lossy().to_string())
+                {
                     let workspace = Arc::clone(&self.workspace);
                     return Task::perform(
                         blocking(move || {
@@ -270,11 +284,50 @@ impl App {
                 self.workspace.remove_recent_workspace(&path).ok();
                 self.recent_workspaces = self.workspace.load_recent_workspaces();
             }
+            Message::ToggleSearch => {
+                self.search_open = !self.search_open;
+                if self.search_open {
+                    self.search_query.clear();
+                    self.search_results.clear();
+                    self.search_selected = None;
+                }
+            }
+            Message::SearchQueryChanged(query) => {
+                self.search_query = query.clone();
+                self.search_selected = None;
+                if query.is_empty() {
+                    self.search_results.clear();
+                } else {
+                    let workspace = Arc::clone(&self.workspace);
+                    return Task::perform(
+                        blocking(move || {
+                            let engine = workspace.search_engine.lock();
+                            engine.search_content(&query)
+                        }),
+                        Message::SearchResultsReady,
+                    );
+                }
+            }
+            Message::SearchResultsReady(Ok(results)) => {
+                self.search_results = results;
+            }
+            Message::SearchResultsReady(Err(_)) => {
+                self.search_results.clear();
+            }
+            Message::SelectSearchResult(idx) => {
+                if let Some(result) = self.search_results.get(idx) {
+                    let path = result.path.clone();
+                    self.search_open = false;
+                    self.search_query.clear();
+                    self.search_results.clear();
+                    return self.update(Message::OpenFile(path));
+                }
+            }
         }
         Task::none()
     }
 
-    pub fn view(&self) -> Element<Message> {
+    pub fn view(&self) -> Element<'_, Message> {
         if self.show_welcome {
             return self.view_welcome();
         }
@@ -290,7 +343,7 @@ impl App {
         row![sidebar, editor].into()
     }
 
-    fn view_welcome(&self) -> Element<Message> {
+    fn view_welcome(&self) -> Element<'_, Message> {
         let title = text("Writer").size(32);
         let subtitle = text("A local-first markdown editor for writers.").size(16);
         let open_btn = button("Open Workspace").on_press(Message::OpenWorkspace);
@@ -338,12 +391,17 @@ impl App {
         .into()
     }
 
-    fn view_sidebar(&self) -> Element<Message> {
-            let header = row![
-                text("Files").size(12),
-                Space::new().width(Length::Fill),
-                button("+").on_press(Message::NewFile),
-            ]
+    fn view_sidebar(&self) -> Element<'_, Message> {
+        if self.search_open {
+            return self.view_search_sidebar();
+        }
+
+        let header = row![
+            text("Files").size(12),
+            Space::new().width(Length::Fill),
+            button("🔍").on_press(Message::ToggleSearch),
+            button("+").on_press(Message::NewFile),
+        ]
         .padding(8);
 
         let tree: Element<Message> = if let Some(root) = self.workspace.current_root() {
@@ -361,7 +419,55 @@ impl App {
             .into()
     }
 
-    fn render_tree_node(&self, path: &str, depth: usize) -> Element<Message> {
+    fn view_search_sidebar(&self) -> Element<'_, Message> {
+        let header = row![
+            text("Search").size(12),
+            Space::new().width(Length::Fill),
+            button("✕").on_press(Message::ToggleSearch),
+        ]
+        .padding(8);
+
+        let input = text_input("Search workspace...", &self.search_query)
+            .on_input(Message::SearchQueryChanged)
+            .padding(8);
+
+        let mut results_col = column![].spacing(2);
+        if self.search_query.is_empty() {
+            results_col = results_col.push(
+                text("Type to search across files. Prefix with / for literal grep.").size(11),
+            );
+        } else if self.search_results.is_empty() {
+            results_col = results_col.push(text("No results").size(11));
+        } else {
+            for (idx, result) in self.search_results.iter().enumerate() {
+                let file_name = PathBuf::from(&result.path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| result.path.clone());
+                let label = format!("{}:{}", file_name, result.line_number);
+                let detail = result.line_content.clone();
+
+                let btn = button(column![text(label).size(11), text(detail).size(10),].spacing(2))
+                    .on_press(Message::SelectSearchResult(idx))
+                    .style(|_theme, _status| button::Style {
+                        background: None,
+                        text_color: Color::from_rgb8(0xcc, 0xcc, 0xcc),
+                        ..button::Style::default()
+                    });
+                results_col = results_col.push(btn);
+            }
+        }
+
+        let content = column![header, input, scrollable(results_col)].spacing(8);
+
+        container(content)
+            .width(260)
+            .height(Length::Fill)
+            .style(theme::sidebar_style)
+            .into()
+    }
+
+    fn render_tree_node(&self, path: &str, depth: usize) -> Element<'_, Message> {
         let entries = match self.directory_cache.get(path) {
             Some(e) => e.clone(),
             None => return column![].into(),
@@ -372,7 +478,11 @@ impl App {
             let is_expanded = self.expanded_dirs.contains(&entry.path);
             let indent = "  ".repeat(depth);
             let prefix = if entry.is_dir {
-                if is_expanded { "▼ " } else { "▶ " }
+                if is_expanded {
+                    "▼ "
+                } else {
+                    "▶ "
+                }
             } else {
                 "  "
             };
@@ -404,7 +514,7 @@ impl App {
         col.into()
     }
 
-    fn view_editor(&self) -> Element<Message> {
+    fn view_editor(&self) -> Element<'_, Message> {
         let tab_bar: Element<Message> = if self.tabs.is_empty() {
             row![].into()
         } else {

@@ -54,7 +54,10 @@ pub fn extract_title(path: &Path) -> Option<String> {
     let n = file.read(&mut buf).ok()?;
     let text = std::str::from_utf8(&buf[..n]).ok()?;
 
-    if let Some(rest) = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n")) {
+    if let Some(rest) = text
+        .strip_prefix("---\n")
+        .or_else(|| text.strip_prefix("---\r\n"))
+    {
         if let Some(end_pos) = rest.find("\n---\n").or_else(|| rest.find("\n---\r\n")) {
             let yaml_block = &rest[..end_pos];
             for line in yaml_block.lines() {
