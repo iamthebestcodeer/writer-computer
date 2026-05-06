@@ -390,19 +390,8 @@ impl App {
             Message::CloseTab(idx) => {
                 if idx < self.tabs.len() {
                     self.tabs.remove(idx);
-                    self.active_tab = if self.tabs.is_empty() {
-                        None
-                    } else if let Some(active) = self.active_tab {
-                        if active >= self.tabs.len() {
-                            Some(self.tabs.len().saturating_sub(1))
-                        } else if active == idx {
-                            Some(idx.saturating_sub(1))
-                        } else {
-                            Some(active)
-                        }
-                    } else {
-                        None
-                    };
+                    self.active_tab =
+                        compute_active_tab_after_close(self.tabs.len(), self.active_tab, idx);
                 }
             }
             Message::SelectTab(idx) => {
@@ -478,15 +467,7 @@ impl App {
                 }
             }
             Message::SettingChanged(key, value) => {
-                let parsed = if value.eq_ignore_ascii_case("true") {
-                    ConfigValue::Bool(true)
-                } else if value.eq_ignore_ascii_case("false") {
-                    ConfigValue::Bool(false)
-                } else if let Ok(n) = value.parse::<f64>() {
-                    ConfigValue::Number(n)
-                } else {
-                    ConfigValue::String(value)
-                };
+                let parsed = parse_setting_value(&value);
                 self.settings_values.insert(key.clone(), parsed.clone());
                 let _ = self.settings.set_global(&key, parsed);
             }
@@ -995,5 +976,193 @@ impl App {
 
     pub fn theme(&self) -> Theme {
         theme::writer_theme()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers — extracted for testability
+// ---------------------------------------------------------------------------
+
+fn parse_setting_value(value: &str) -> ConfigValue {
+    if value.eq_ignore_ascii_case("true") {
+        ConfigValue::Bool(true)
+    } else if value.eq_ignore_ascii_case("false") {
+        ConfigValue::Bool(false)
+    } else if let Ok(n) = value.parse::<f64>() {
+        ConfigValue::Number(n)
+    } else {
+        ConfigValue::String(value.to_string())
+    }
+}
+
+fn compute_active_tab_after_close(
+    tab_count: usize,
+    active: Option<usize>,
+    closed_idx: usize,
+) -> Option<usize> {
+    if tab_count == 0 {
+        return None;
+    }
+    let active = active?;
+    if active >= tab_count {
+        Some(tab_count.saturating_sub(1))
+    } else if active == closed_idx {
+        Some(closed_idx.saturating_sub(1))
+    } else {
+        Some(active)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ─── Setting value parsing ─────────────────────────────────────────
+    #[test]
+    fn test_parse_setting_bool_true() {
+        assert_eq!(parse_setting_value("true"), ConfigValue::Bool(true));
+        assert_eq!(parse_setting_value("TRUE"), ConfigValue::Bool(true));
+        assert_eq!(parse_setting_value("True"), ConfigValue::Bool(true));
+    }
+
+    #[test]
+    fn test_parse_setting_bool_false() {
+        assert_eq!(parse_setting_value("false"), ConfigValue::Bool(false));
+        assert_eq!(parse_setting_value("FALSE"), ConfigValue::Bool(false));
+    }
+
+    #[test]
+    fn test_parse_setting_number() {
+        assert_eq!(parse_setting_value("42"), ConfigValue::Number(42.0));
+        assert_eq!(parse_setting_value("3.14"), ConfigValue::Number(3.14));
+        assert_eq!(parse_setting_value("-7"), ConfigValue::Number(-7.0));
+    }
+
+    #[test]
+    fn test_parse_setting_string() {
+        assert_eq!(
+            parse_setting_value("dark"),
+            ConfigValue::String("dark".into())
+        );
+        assert_eq!(
+            parse_setting_value("hello world"),
+            ConfigValue::String("hello world".into())
+        );
+    }
+
+    // ─── Tab close active recalculation ────────────────────────────────
+    #[test]
+    fn test_close_tab_empty() {
+        assert_eq!(compute_active_tab_after_close(0, None, 0), None);
+    }
+
+    #[test]
+    fn test_close_tab_active_after_closed() {
+        // tabs [A, B, C], active C (2), close B (1) -> tabs become [A, C],
+        // active was 2 which is now out of bounds for length 2, so clamp to last (1)
+        assert_eq!(compute_active_tab_after_close(2, Some(2), 1), Some(1));
+    }
+
+    #[test]
+    fn test_close_tab_active_is_closed() {
+        // tabs [A, B, C], active B (1), close B (1) -> active moves to A (0)
+        assert_eq!(compute_active_tab_after_close(2, Some(1), 1), Some(0));
+    }
+
+    #[test]
+    fn test_close_tab_active_before_closed() {
+        // tabs [A, B, C], active A (0), close C (2) -> active stays A (0)
+        assert_eq!(compute_active_tab_after_close(2, Some(0), 2), Some(0));
+    }
+
+    #[test]
+    fn test_close_last_tab() {
+        // tabs [A], active A (0), close A (0) -> no tabs left
+        assert_eq!(compute_active_tab_after_close(0, Some(0), 0), None);
+    }
+
+    #[test]
+    fn test_close_tab_active_out_of_bounds() {
+        // tabs [A, B], active was C (2) but only 2 tabs now, close A (0)
+        assert_eq!(compute_active_tab_after_close(1, Some(2), 0), Some(0));
+    }
+
+    // ─── Tab history navigation ────────────────────────────────────────
+    #[test]
+    fn test_tab_history_push_and_navigate() {
+        let mut history: Vec<String> = vec![];
+        let mut idx: usize = 0;
+
+        let push = |h: &mut Vec<String>, i: &mut usize, path: String| {
+            if *i < h.len() {
+                h.truncate(*i);
+            }
+            h.push(path);
+            *i = h.len();
+        };
+
+        push(&mut history, &mut idx, "/a".into());
+        push(&mut history, &mut idx, "/b".into());
+        push(&mut history, &mut idx, "/c".into());
+
+        assert_eq!(history, vec!["/a", "/b", "/c"]);
+        assert_eq!(idx, 3);
+
+        // Simulate back
+        idx -= 1; // 2
+        assert!(idx > 1); // can go back more
+        assert_eq!(history.get(idx - 1), Some(&"/b".to_string()));
+
+        // Simulate forward
+        assert!(idx < history.len()); // can go forward
+        idx += 1; // 3
+        assert_eq!(history.get(idx - 1), Some(&"/c".to_string()));
+    }
+
+    #[test]
+    fn test_tab_history_push_truncates_forward() {
+        let mut history: Vec<String> = vec![];
+        let mut idx: usize = 0;
+
+        let push = |h: &mut Vec<String>, i: &mut usize, path: String| {
+            if *i < h.len() {
+                h.truncate(*i);
+            }
+            h.push(path);
+            *i = h.len();
+        };
+
+        push(&mut history, &mut idx, "/a".into());
+        push(&mut history, &mut idx, "/b".into());
+        push(&mut history, &mut idx, "/c".into());
+        idx -= 2; // go back to /a
+        push(&mut history, &mut idx, "/d".into()); // should truncate /b, /c
+
+        assert_eq!(history, vec!["/a", "/d"]);
+        assert_eq!(idx, 2);
+    }
+
+    // ─── Theme token sanity checks ─────────────────────────────────────
+    #[test]
+    fn test_theme_tokens_are_valid_colors() {
+        // Ensure no NaN or out-of-range values sneak into the constants
+        assert!(theme::ACCENT.r >= 0.0 && theme::ACCENT.r <= 1.0);
+        assert!(theme::ACCENT.g >= 0.0 && theme::ACCENT.g <= 1.0);
+        assert!(theme::ACCENT.b >= 0.0 && theme::ACCENT.b <= 1.0);
+
+        assert!(theme::BG_BASE.r >= 0.0 && theme::BG_BASE.r <= 1.0);
+        assert!(theme::TEXT_PRIMARY.r >= 0.0 && theme::TEXT_PRIMARY.r <= 1.0);
+        assert!(theme::TEXT_MUTED.r >= 0.0 && theme::TEXT_MUTED.r <= 1.0);
+    }
+
+    #[test]
+    fn test_editor_max_width_positive() {
+        assert!(theme::EDITOR_MAX_WIDTH > 0.0);
+        assert!(theme::EDITOR_SIDE_PADDING > 0.0);
+        assert!(theme::SIDEBAR_WIDTH > 0.0);
     }
 }
