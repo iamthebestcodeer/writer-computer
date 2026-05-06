@@ -78,10 +78,10 @@ pub fn parse_config(content: &str) -> HashMap<String, ConfigValue> {
             let key = key.trim().to_string();
             let value_str = value.trim().to_string();
 
-            if list_keys.contains_key(&key) {
-                list_keys.get_mut(&key).unwrap().push(value_str);
-            } else if map.contains_key(&key) {
-                let first = match map.remove(&key).unwrap() {
+            if let Some(list) = list_keys.get_mut(&key) {
+                list.push(value_str);
+            } else if let Some(existing) = map.remove(&key) {
+                let first = match existing {
                     ConfigValue::String(s) => s,
                     ConfigValue::Number(n) => {
                         if n == (n as i64) as f64 {

@@ -2,6 +2,13 @@
 
 ## 2026-05-05
 
+- Redesign the Iced app UI to match the old React/Tauri design system. Introduces a comprehensive token-based theme in `theme.rs` (accent `#ff6a00`, `#111111` bg-base, derived surfaces/borders/text) and rewrites every view in `app.rs`:
+  - Welcome screen: centered layout with "Add Folder" primary button and "Open File" secondary button, recent workspaces list with remove action.
+  - Sidebar: styled search bar with ⌘P hint, file tree with expand/collapse icons and hover/active states, workspace switcher footer.
+  - Tab bar: back/forward navigation buttons, rounded 8px pill-shaped tabs (active with filled background, inactive transparent), dirty-dot indicator, hover-reveal close button, new-tab (+) button, settings (⚙) button.
+  - Editor: centered with `max-width: 734px` and side padding matching the old ProseMirror layout.
+  - Settings panel: basic settings page rendered from the existing JSON schema with categorized sections and text inputs.
+  - Keyboard shortcuts: `Cmd/Ctrl+O` open workspace, `Cmd/Ctrl+Shift+O` open file, `Cmd/Ctrl+S` save, `Cmd/Ctrl+N` new file, `Cmd/Ctrl+P` toggle search, `Cmd/Ctrl+,` toggle settings.
 - Integrate `fff-search` crate for workspace content search. Adds a `core/search.rs` module wrapping `fff-search`'s `FilePicker` and grep engine, initializes it on workspace open, and wires a search sidebar panel into the Iced app. Default mode uses fuzzy content search (`GrepMode::Fuzzy`); prefixing the query with `/` switches to literal plain-text grep. Results show file name, line number, and matched line content; selecting a result opens the file in the active tab.
 
 ## 2026-05-04
