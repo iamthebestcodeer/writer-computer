@@ -45,6 +45,7 @@ Previously-triaged work organized by phase. Pull into `Up Next` as capacity open
 
 ## Done
 
+- Iced app UI redesign to match the old React/Tauri design system. Token-based dark theme (`theme.rs`), styled welcome screen, sidebar with search bar and file icons, rounded pill tabs with back/forward nav, centered editor with max-width, basic settings panel, and keyboard shortcuts (`Cmd/Ctrl+O/S/N/P/,`).
 - Fuzzy content search and grep: [`SPECs/fuzzy-search-grep-spec.md`](SPECs/fuzzy-search-grep-spec.md) — integrates the `fff-search` crate for workspace content search with fuzzy (`GrepMode::Fuzzy`) and literal (`/` prefix) grep modes, backed by `FilePicker` indexing and live filesystem watching.
 - Caret position after history navigation: [`SPECs/caret-history-navigation-spec.md`](SPECs/caret-history-navigation-spec.md)
 - Obsidian-style wikilink parsing: [`SPECs/obsidian-wikilink-parsing-spec.md`](SPECs/obsidian-wikilink-parsing-spec.md) — aliases, escaped table pipes, note fragments, and same-file fragment links now resolve like Obsidian. (`cf3d753`)

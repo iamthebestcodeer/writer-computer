@@ -3,7 +3,7 @@ use fff_search::{
     file_picker::FilePicker, FilePickerOptions, FuzzySearchOptions, GrepMode, GrepSearchOptions,
     PaginationArgs, QueryParser, SharedFilePicker, SharedFrecency,
 };
-use std::path::PathBuf;
+use std::path::Path;
 
 #[derive(Debug, Clone)]
 pub struct FileSearchResult {
@@ -20,16 +20,9 @@ pub struct ContentSearchResult {
     pub match_ranges: Vec<(u32, u32)>,
 }
 
+#[derive(Default)]
 pub struct SearchEngine {
     shared_picker: SharedFilePicker,
-}
-
-impl Default for SearchEngine {
-    fn default() -> Self {
-        Self {
-            shared_picker: SharedFilePicker::default(),
-        }
-    }
 }
 
 impl SearchEngine {
@@ -37,7 +30,7 @@ impl SearchEngine {
         Self::default()
     }
 
-    pub fn open_workspace(&mut self, root: &PathBuf) -> Result<(), AppError> {
+    pub fn open_workspace(&mut self, root: &Path) -> Result<(), AppError> {
         self.shared_picker = SharedFilePicker::default();
 
         let options = FilePickerOptions {

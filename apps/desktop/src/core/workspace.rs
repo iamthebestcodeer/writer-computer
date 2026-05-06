@@ -2,7 +2,7 @@ use crate::core::error::AppError;
 use crate::core::fs::{read_directory_impl, DirEntry};
 use crate::core::ignore::WorkspaceIgnore;
 use crate::core::search::SearchEngine;
-use notify::{RecommendedWatcher, Watcher};
+use notify::RecommendedWatcher;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
